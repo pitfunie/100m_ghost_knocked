@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>100M Ghosts Demo — AWS ↔ GCP DR Orchestrator</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: "Segoe UI", Roboto, system-ui, -apple-system, "Helvetica Neue", Arial;
+            background: radial-gradient(ellipse at center, #111827 0%, #05060a 100%);
+            color: #e6eef8;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #container {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+        }
+
+        /* Scenario Indicator */
+        #scenario-indicator {
+            position: absolute;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px 20px;
+            border-radius: 28px;
+            border: 2px solid #ffffff22;
+            z-index: 2000;
+            font-weight: 700;
+        }
+
+        #scenario-indicator.scenario-a {
+            box-shadow: 0 0 24px rgba(0, 255, 120, 0.06);
+        }
+
+        #scenario-indicator.scenario-b {
+            box-shadow: 0 0 24px rgba(255, 0, 120, 0.06);
+        }
+
+        /* Metrics Panel */
+        .metrics-panel {
+            position: absolute;
+            top: 64px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 480px;
+            background: rgba(12, 17, 28, 0.9);
+            border-radius: 14px;
+            padding: 16px;
+            border: 2px solid #ffffff10;
+            z-index: 1500;
+        }
+
+        .metrics-panel h3 {
+            margin: 0 0 10px 0;
+            font-size: 14px;
+            color: #9be7c4;
+            text-align: center;
+        }
+
+        .metric-row {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            margin: 8px 0;
+        }
+
+        .metric-label {
+            width: 120px;
+            font-size: 13px;
+            color: #cfeee0;
+        }
+
+        .metric-bar {
+            flex: 1;
+            height: 18px;
+            background: #0f1720;
+            border-radius: 9px;
+            position: relative;
+            overflow: hidden;
+            border: 1px solid #0006;
+        }
+
+        .metric-fill {
+            height: 100%;
+            width: 0%;
+            transition: width 0.25s linear;
+            background: #00d07a;
+        }
+
+        .metric-fill.warning {
+            background: #ffb24f;
+        }
+
+        .metric-fill.critical {
+            background: #ff4f7a;
+        }
+
+        .metric-value {
+            position: absolute;
+            right: 6px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 12px;
+            color: #001;
+            font-weight: 700;
+            text-shadow: 0 1px 0 #0006;
+        }
+
+        /* AI Threat box */
+        #ai-threat {
+            position: absolute;
+            top: 240px;
+            left: 50%;
+            transform: translateX(-50%);
+            min-width: 420px;
+            background: linear-gradient(135deg, #16325b 0%, #0f2546 100%);
+            color: #e8f7ff;
+            padding: 14px 22px;
+            border-radius: 14px;
+            border: 2px solid #ffffff15;
+            text-align: center;
+            z-index: 1200;
+        }
+
+        #ai-threat.detecting {
+            background: linear-gradient(135deg, #ff3b6b 0%, #ff0044 100%);
+            box-shadow: 0 0 40px rgba(255, 0, 68, 0.14);
+        }
+
+        #ai-threat.missed {
+            background: linear-gradient(135deg, #444 0%, #666 100%);
+            opacity: 0.95;
+            color: #ddd;
+        }
+
+        /* Cloud sections */
+        .cloud-section {
+            position: absolute;
+            top: 340px;
+            width: 45%;
+            height: 46%;
+            padding: 20px;
+            border-radius: 14px;
+            border: 3px solid #ffffff14;
+            background: rgba(255, 255, 255, 0.02);
+            overflow: auto;
+            transition: all 0.45s ease;
+        }
+
+        #aws-section {
+            left: 3%;
+            border-color: #ff9911;
+            box-shadow: 0 10px 30px rgba(255, 153, 17, 0.04);
+        }
+
+        #aws-section.stressed {
+            border-color: #ffb24f;
+            background: rgba(255, 178, 79, 0.04);
+        }
+
+        #aws-section.failed {
+            border-color: #ff0033;
+            background: rgba(255, 0, 51, 0.08);
+            box-shadow: 0 12px 60px rgba(255, 0, 51, 0.12);
+        }
+
+        #aws-section.active {
+            border-color: #00d07a;
+            background: rgba(0, 208, 122, 0.04);
+            box-shadow: 0 10px 50px rgba(0, 208, 122, 0.06);
+        }
+
+        #gcp-section {
+            right: 3%;
+            border-color: #2f6ef6;
+            box-shadow: 0 10px 30px rgba(47, 110, 246, 0.04);
+        }
+
+        #gcp-section.active {
+            border-color: #00d07a;
+            background: rgba(0, 208, 122, 0.04);
+            box-shadow: 0 10px 50px rgba(0, 208, 122, 0.06);
+        }
+
+        #gcp-section.failed {
+            border-color: #ff0033;
+            background: rgba(255, 0, 51, 0.04);
+        }
+
+        .cloud-section h2 {
+            margin: 0 0 12px 0;
+            font-size: 18px;
+        }
+
+        .component {
+            margin: 9px 0;
+            padding: 10px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid #00000044;
+            font-size: 13px;
+            transition: all 0.25s ease;
+            color: #eaf6ee;
+        }
+
+        .component.active {
+            background: rgba(0, 208, 122, 0.08);
+            border-color: #00d07a;
+            box-shadow: 0 6px 20px rgba(0, 208, 122, 0.06);
+        }
+
+        .component.failed {
+            background: rgba(255, 0, 68, 0.06);
+            border-color: #ff0033;
+            box-shadow: 0 6px 20px rgba(255, 0, 68, 0.06);
+            color: #fff;
+        }
+
+        .component.stressed {
+            background: rgba(255, 178, 79, 0.06);
+            border-color: #ffb24f;
+        }
+
+        /* Orchestrator */
+        #orchestrator {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 14px 22px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #1f3a6b 0%, #123055 100%);
+            border: 2px solid #3f6fb5;
+            z-index: 1800;
+        }
+
+        #orch-state {
+            color: #cfe8ff;
+            font-weight: 700;
+        }
+
+        /* Particles */
+        .particle {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 900;
+            transform: translate(-4px, -4px);
+        }
+
+        .particle.normal {
+            background: #00d07a;
+            box-shadow: 0 0 8px rgba(0, 208, 122, 0.9);
+        }
+
+        .particle.stress {
+            background: #ffb24f;
+            box-shadow: 0 0 8px rgba(255, 178, 79, 0.9);
+        }
+
+        .particle.threat {
+            background: #ff3b6b;
+            box-shadow: 0 0 12px rgba(255, 59, 107, 0.95);
+        }
+
+        /* Notifications */
+        .notification {
+            position: fixed;
+            right: 18px;
+            top: 18px;
+            padding: 12px 16px;
+            border-radius: 10px;
+            z-index: 2200;
+            background: rgba(0, 0, 0, 0.8);
+            color: #fff;
+            border: 2px solid #ffffff10;
+        }
+
+        .notification.info {
+            border-color: #00ccff;
+        }
+
+        .notification.success {
+            border-color: #00d07a;
+        }
+
+        .notification.warning {
+            border-color: #ffb24f;
+        }
+
+        .notification.error {
+            border-color: #ff3b6b;
+        }
+
+        /* small responsive */
+        @media (max-width:980px) {
+            .metrics-panel {
+                width: 92%;
+                left: 4%;
+                transform: none;
+            }
+
+            .cloud-section {
+                width: 44%;
+                height: 36%;
+                top: 310px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div id="container">
+        <div id="scenario-indicator">
+            <div id="scenario-text">Initializing...</div>
+        </div>
+
+        <!-- Metrics panel -->
+        <div class="metrics-panel">
+            <h3>Real-Time Service Metrics</h3>
+            <div class="metric-row">
+                <div class="metric-label">CPU Usage</div>
+                <div class="metric-bar">
+                    <div id="cpu-bar" class="metric-fill" style="width:45%"></div>
+                    <div id="cpu-value" class="metric-value">45%</div>
+                </div>
+            </div>
+            <div class="metric-row">
+                <div class="metric-label">Memory Usage</div>
+                <div class="metric-bar">
+                    <div id="memory-bar" class="metric-fill" style="width:42%"></div>
+                    <div id="memory-value" class="metric-value">42%</div>
+                </div>
+            </div>
+            <div class="metric-row">
+                <div class="metric-label">API Rate Limit</div>
+                <div class="metric-bar">
+                    <div id="api-bar" class="metric-fill" style="width:38%"></div>
+                    <div id="api-value" class="metric-value">38%</div>
+                </div>
+            </div>
+            <div class="metric-row">
+                <div class="metric-label">Error Rate</div>
+                <div class="metric-bar">
+                    <div id="error-bar" class="metric-fill" style="width:0%"></div>
+                    <div id="error-value" class="metric-value">0%</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- AI Threat -->
+        <div id="ai-threat">
+            <div id="threat-status">🛡️ AI-Driven GuardDuty: Monitoring Normal</div>
+        </div>
+
+        <!-- AWS -->
+        <div id="aws-section" class="cloud-section">
+            <h2 style="color:#ff9911">AWS Infrastructure</h2>
+            <div id="eks" class="component">EKS Control Plane</div>
+            <div id="ecr" class="component">ECR (Container Images)</div>
+            <div id="rds" class="component">RDS Primary Database</div>
+            <div id="s3" class="component">S3 Evidence Bucket</div>
+            <div id="irsa" class="component">IRSA (IAM Roles)</div>
+        </div>
+
+        <!-- GCP -->
+        <div id="gcp-section" class="cloud-section">
+            <h2 style="color:#2f6ef6">GCP Infrastructure</h2>
+            <div id="gke" class="component">GKE Control Plane</div>
+            <div id="gar" class="component">GAR (Artifact Registry)</div>
+            <div id="cloudsql" class="component">Cloud SQL Replica</div>
+            <div id="gcs" class="component">GCS Evidence Bucket</div>
+            <div id="wif" class="component">Workload Identity</div>
+        </div>
+
+        <!-- Orchestrator -->
+        <div id="orchestrator">
+            <div style="font-weight:700">DR Orchestrator</div>
+            <div id="orch-state">State: Monitoring</div>
+        </div>
+    </div>
+
+    <script>
+        /* ------------------------------
+           State and utility functions
+           ------------------------------ */
+        let metrics = { cpu: 45, memory: 42, api: 38, error: 0 };
+        let intervals = [];
+        let isFailover = false;
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+        function notify(msg, type = 'info') {
+            const n = document.createElement('div');
+            n.className = `notification ${type}`;
+            n.textContent = msg;
+            document.body.appendChild(n);
+            setTimeout(() => { n.style.opacity = '0'; setTimeout(() => n.remove(), 300); }, 3800);
+        }
+
+        /* Particle animation (visual traffic) */
+        function createParticle(fromId, toId, type = 'normal') {
+            const from = document.getElementById(fromId);
+            const to = document.getElementById(toId);
+            if (!from || !to) return;
+            const particle = document.createElement('div');
+            particle.className = `particle ${type}`;
+            const c = document.getElementById('container');
+            c.appendChild(particle);
+            const fromRect = from.getBoundingClientRect();
+            const toRect = to.getBoundingClientRect();
+            const startX = fromRect.left + fromRect.width / 2;
+            const startY = fromRect.top + fromRect.height / 2;
+            const endX = toRect.left + toRect.width / 2;
+            const endY = toRect.top + toRect.height / 2;
+            particle.style.left = startX + 'px'; particle.style.top = startY + 'px';
+            const duration = 1400 + Math.random() * 800;
+            const start = performance.now();
+            function frame(now) {
+                const t = Math.min((now - start) / duration, 1);
+                const x = startX + (endX - startX) * t;
+                const y = startY + (endY - startY) * t;
+                particle.style.left = x + 'px'; particle.style.top = y + 'px';
+                particle.style.opacity = 1 - t * 0.6;
+                if (t < 1) requestAnimationFrame(frame); else particle.remove();
+            }
+            requestAnimationFrame(frame);
+        }
+
+        /* Update metric UI */
+        function updateMetric(type, value) {
+            const bar = document.getElementById(`${type}-bar`);
+            const val = document.getElementById(`${type}-value`);
+            const pct = Math.round(value);
+            bar.style.width = pct + '%';
+            val.textContent = pct + '%';
+            bar.className = 'metric-fill';
+            if (value > 85) bar.classList.add('critical');
+            else if (value > 70) bar.classList.add('warning');
+        }
+
+        /* Start normal particle flows */
+        function startNormalFlows() {
+            intervals.forEach(clearInterval);
+            intervals = [];
+            intervals.push(
+                setInterval(() => createParticle('ecr', 'gar', 'normal'), 1100),
+                setInterval(() => createParticle('rds', 'cloudsql', 'normal'), 1400),
+                setInterval(() => createParticle('s3', 'gcs', 'normal'), 1800),
+                setInterval(() => createParticle('irsa', 'wif', 'normal'), 2200)
+            );
+        }
+
+        /* ------------------------------
+           Recovery, failover, fallback
+           ------------------------------ */
+        async function recoverSystem() {
+            // Gradually bring metrics back toward baseline
+            const baseline = { cpu: 45, memory: 42, api: 38, error: 0 };
+            const rec = setInterval(() => {
+                metrics.cpu = Math.max(baseline.cpu, metrics.cpu - 5);
+                metrics.memory = Math.max(baseline.memory, metrics.memory - 4);
+                metrics.api = Math.max(baseline.api, metrics.api - 3);
+                metrics.error = Math.max(baseline.error, metrics.error - 2);
+                Object.keys(metrics).forEach(k => updateMetric(k, metrics[k]));
+                if (metrics.cpu <= baseline.cpu) clearInterval(rec);
+            }, 220);
+
+            // Clear particle intervals and reset visuals
+            intervals.forEach(clearInterval); intervals = [];
+            document.querySelectorAll('.component').forEach(comp => comp.classList.remove('failed', 'stressed', 'active'));
+            document.querySelectorAll('.cloud-section').forEach(sec => sec.classList.remove('failed', 'stressed', 'active'));
+            document.getElementById('ai-threat').className = '';
+            document.getElementById('threat-status').textContent = '🛡️ AI-Driven GuardDuty: Monitoring Normal';
+            document.getElementById('orch-state').textContent = 'State: Monitoring';
+            isFailover = false;
+            await sleep(500);
+            startNormalFlows();
+            notify('✅ System recovered - AWS primary restored', 'success');
+        }
+
+        /* Failover: AWS -> GCP (visuals + state) */
+        async function failoverToGCP(reason) {
+            // Show notification and orchestrator state
+            notify(`⚠️ FAILOVER TO GCP: ${reason}`, 'error');
+            document.getElementById('orch-state').textContent = `Failover → GCP: ${reason}`;
+
+            // Mark AWS as failed (RED) and remove active from AWS components
+            const awsSection = document.getElementById('aws-section');
+            awsSection.classList.add('failed'); awsSection.classList.remove('active');
+            ['eks', 'ecr', 'rds', 's3', 'irsa'].forEach(id => {
+                const el = document.getElementById(id); if (!el) return;
+                el.classList.add('failed'); el.classList.remove('active');
+                el.classList.remove('stressed');
+            });
+
+            // Small pause for visual effect
+            await sleep(900);
+
+            // Enable GCP as active (GREEN)
+            const gcpSection = document.getElementById('gcp-section');
+            gcpSection.classList.add('active'); gcpSection.classList.remove('failed');
+            ['gke', 'gar', 'cloudsql', 'gcs', 'wif'].forEach(id => {
+                const el = document.getElementById(id); if (!el) return;
+                el.classList.add('active'); el.classList.remove('failed'); el.classList.remove('stressed');
+            });
+
+            // Start some GCP particle flows to show traffic
+            intervals.forEach(clearInterval); intervals = [];
+            intervals.push(
+                setInterval(() => createParticle('gar', 'gke', 'normal'), 600),
+                setInterval(() => createParticle('cloudsql', 'gke', 'normal'), 900),
+                setInterval(() => createParticle('gcs', 'gar', 'normal'), 1200)
+            );
+
+            notify('✅ Traffic routed to GCP', 'success');
+            isFailover = true;
+        }
+
+        /* Fallback: return traffic to AWS (visuals + state) */
+        async function fallbackToAWS() {
+            notify('🔄 FALLBACK TO AWS: System recovered', 'info');
+            document.getElementById('orch-state').textContent = 'Fallback → AWS';
+
+            // Remove GCP active visuals
+            const gcpSection = document.getElementById('gcp-section');
+            gcpSection.classList.remove('active');
+            ['gke', 'gar', 'cloudsql', 'gcs', 'wif'].forEach(id => {
+                const el = document.getElementById(id); if (!el) return;
+                el.classList.remove('active'); el.classList.remove('failed'); el.classList.remove('stressed');
+            });
+
+            await sleep(900);
+
+            // Restore AWS to active (GREEN) and clear failed/stressed
+            const awsSection = document.getElementById('aws-section');
+            awsSection.classList.remove('failed', 'stressed'); awsSection.classList.add('active');
+            ['eks', 'ecr', 'rds', 's3', 'irsa'].forEach(id => {
+                const el = document.getElementById(id); if (!el) return;
+                el.classList.remove('failed', 'stressed'); el.classList.add('active');
+            });
+
+            // restart normal flows on AWS
+            intervals.forEach(clearInterval); intervals = [];
+            intervals.push(
+                setInterval(() => createParticle('ecr', 'eks', 'normal'), 700),
+                setInterval(() => createParticle('rds', 'eks', 'normal'), 1000),
+                setInterval(() => createParticle('s3', 'eks', 'normal'), 1400)
+            );
+
+            notify('✅ Primary AWS restored', 'success');
+        }
+
+        /* ------------------------------
+           Scenarios
+           ------------------------------ */
+        async function scenarioA() {
+            document.getElementById('scenario-indicator').className = 'scenario-a';
+            document.getElementById('scenario-text').textContent = 'Scenario A: AI Detects DDoS Attack';
+            notify('📊 Starting Scenario A: Traditional threat detection', 'info');
+            await sleep(1500);
+
+            // AI detects threat first
+            const aiBox = document.getElementById('ai-threat');
+            aiBox.classList.remove('missed'); aiBox.classList.add('detecting');
+            document.getElementById('threat-status').textContent = '🚨 THREAT DETECTED: DDoS Attack!';
+            notify('🚨 GuardDuty detected known attack pattern!', 'error');
+
+            // show immediate failover triggered by AI
+            await sleep(1200);
+            await failoverToGCP('AI Threat Detection');
+
+            // maintain failover for a short demo window
+            await sleep(7000);
+            await fallbackToAWS();
+            await sleep(1200);
+            await recoverSystem();
+        }
+
+        async function scenarioB() {
+            document.getElementById('scenario-indicator').className = 'scenario-b';
+            document.getElementById('scenario-text').textContent = 'Scenario B: 100M Legitimate Credential Attack';
+            notify('📊 Starting Scenario B: Metrics-based detection (100M legit creds)', 'info');
+            await sleep(1200);
+
+            // AI misses it initially
+            const aiBox = document.getElementById('ai-threat');
+            aiBox.classList.remove('detecting'); aiBox.classList.add('missed');
+            document.getElementById('threat-status').textContent = '✅ All traffic appears legitimate';
+
+            // Stop previous flows and begin stress flows
+            intervals.forEach(clearInterval); intervals = [];
+            intervals = [];
+            for (let i = 0; i < 10; i++) {
+                intervals.push(
+                    setInterval(() => createParticle('ecr', 'gar', 'stress'), 90),
+                    setInterval(() => createParticle('rds', 'cloudsql', 'stress'), 140)
+                );
+            }
+
+            // Increase metrics gradually and trigger failover when CPU > 85
+            let stressLevel = 0;
+            let failoverTriggered = false;
+            const stressInterval = setInterval(() => {
+                if (failoverTriggered) return;
+                stressLevel++;
+                metrics.cpu = Math.min(45 + stressLevel * 7.5, 98);
+                metrics.memory = Math.min(42 + stressLevel * 5.5, 95);
+                metrics.api = Math.min(38 + stressLevel * 9.5, 99);
+                metrics.error = Math.min(0 + stressLevel * 1.1, 18);
+                Object.keys(metrics).forEach(k => updateMetric(k, metrics[k]));
+                if (metrics.cpu > 70) {
+                    document.getElementById('aws-section').classList.add('stressed');
+                    ['eks', 'ecr', 'rds', 's3', 'irsa'].forEach(id => document.getElementById(id)?.classList.add('stressed'));
+                }
+                if (metrics.cpu > 85) {
+                    failoverTriggered = true;
+                    clearInterval(stressInterval);
+
+                    // async sequence handled outside setInterval
+                    (async () => {
+                        await failoverToGCP('CPU > 85% - Service Degradation');
+
+                        // AI detects after the metrics-based failover in demo
+                        setTimeout(() => {
+                            document.getElementById('ai-threat').classList.remove('missed');
+                            document.getElementById('ai-threat').classList.add('detecting');
+                            document.getElementById('threat-status').textContent = '🚨 BOTNET: 100M legitimate credentials!';
+                            notify('🤖 AI detected AFTER metrics-based failover!', 'warning');
+                        }, 4200);
+
+                        // keep failover for demo window, then fallback & recover
+                        await sleep(8000);
+                        await fallbackToAWS();
+                        await recoverSystem();
+                    })();
+                }
+            }, 300);
+
+            // allow scenario to run for a fixed demo window then clear
+            await sleep(22000);
+            clearInterval(stressInterval);
+        }
+
+        /* Demo runner: auto-start on load */
+        async function runDemo() {
+            await sleep(900);
+            startNormalFlows();
+            while (true) {
+                await scenarioA();
+                await sleep(4200);
+                await scenarioB();
+                await sleep(4200);
+            }
+        }
+
+        /* Initialize on load */
+        window.addEventListener('load', () => {
+            startNormalFlows();
+            runDemo().catch(err => console.error('runDemo error', err));
+        });
+    </script>
+</body>
+
+</html>
